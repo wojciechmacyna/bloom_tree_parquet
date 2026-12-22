@@ -734,23 +734,27 @@ static bool createWorkload(
         return false;
     }
 
-    const int percentage =
-        static_cast<int>(std::llround(100.0 * actualGroups / rowGroupCount));
-
-    if (rowGroupCount * percentage != actualGroups * 100) {
-        printError("Cannot represent actual selectivity as an integer percentage");
-        return false;
+    const double exactPct = 100.0 * actualGroups / rowGroupCount;
+    const int intPct = static_cast<int>(std::llround(exactPct));
+    std::string pctLabel;
+    if (rowGroupCount * intPct == actualGroups * 100) {
+        pctLabel = std::to_string(intPct);
+    } else {
+        std::ostringstream oss;
+        oss.precision(4);
+        oss << std::defaultfloat << exactPct;
+        pctLabel = oss.str();
     }
 
+    const std::string presentCategory = "PRESENT_" + pctLabel;
+
     if (pool.size() < queriesPerCategory) {
-        printError("Insufficient values for PRESENT_" + std::to_string(percentage));
+        printError("Insufficient values for " + presentCategory);
         return false;
     }
 
     std::mt19937_64 rng(RANDOM_SEED);
     std::shuffle(pool.begin(), pool.end(), rng);
-
-    const std::string presentCategory = "PRESENT_" + std::to_string(percentage);
 
     for (size_t i = 0; i < queriesPerCategory; ++i) {
         queries.push_back({pool[i], presentCategory});
