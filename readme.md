@@ -74,6 +74,8 @@ This builds three targets in `build/`:
 - `./build/generate_parquet` — generates synthetic Parquet test files with native `BlockSplitBloomFilter`s.
 - `./build/parquet_bloom_selector` — benchmarks `Flat` vs. recursive `BloomTree` and the `Hot–Warm–Cold` streaming selector in C++.
 - `./build/libstreaming_bloom.so` — shared C-ABI library exposing `StreamingBloomSelector` and `selectCandidatesBatch` to Python/PyTorch via `ctypes`.
+- `./build/libstreaming_bloom.so` — shared C-ABI library exposing `StreamingBloomSelector` and `selectCandidatesBatch` to Python/PyTorch via `ctypes`.
+- `./build/libbloom_tree.so` — shared C-ABI library exposing the `bt_*` `BloomTree` wrapper used by `benchmark_rag_hydration.py`, `benchmark_gnn_sampling.py`, and `benchmark_finetune_e2e.py`.
 
 ---
 
