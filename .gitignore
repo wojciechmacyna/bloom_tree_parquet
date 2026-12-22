@@ -1,0 +1,34 @@
+# Build & artifacts
+build/
+*.so
+*.o
+*.a
+*.out
+
+# Python virtual env & cache
+.venv/
+__pycache__/
+*.py[cod]
+
+# Large datasets & generated Parquet files
+*.parquet
+data/
+tmp/
+
+# Logs & temporary outputs
+*.log
+*.csv
+
+# LaTeX auxiliary files
+*.aux
+*.bbl
+*.blg
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+*.toc
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
