@@ -37,22 +37,18 @@ bloom_tree_parquet/
 
 ---
 
-## 2. Prerequisites & Building
-
-### Dependencies
-- **C++20 compiler** (`g++ >= 11` or `clang++ >= 14`)
-- **CMake >= 3.20**
-- **Apache Arrow & Apache Parquet C++ libraries** (`libarrow-dev`, `libparquet-dev`, tested on Arrow/Parquet `26.0.1`)
-- **Python 3.10+** with `pyarrow`, `numpy`, `torch`, `duckdb`, `datasets`, and `matplotlib` (for baseline comparisons, ML benchmarks, and chart generation)
-
 #### Option A: Conda Environment (Recommended for ABI Consistency)
 When Arrow/Parquet are installed via Conda, use the Conda-provided `gxx_linux-64` toolchain so that C++ headers match the Conda `libstdc++.so.6`. Mixing the system `/usr/bin/g++` with Conda's `libstdc++` can cause ABI mismatches and memory corruption (`SIGSEGV`) at runtime.
 
 ```bash
+source $(conda info --base)/etc/profile.d/conda.sh
 conda activate bloomtree
-conda install -y gxx_linux-64 cmake ninja
+conda install -y gxx_linux-64 cmake ninja pip
 hash -r
 unset CMAKE_ROOT
+
+# Python dependencies (use --index-url https://download.pytorch.org/whl/cpu for CPU-only)
+pip install numpy pyarrow torch duckdb datasets matplotlib
 
 rm -rf build
 cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
@@ -168,6 +164,12 @@ Prepares the real MS MARCO Parquet datasets (`w1_msmarco_clustered_fpp0p0001.par
 
 ```bash
 # 1. Prepare MS MARCO Parquet datasets (if not already generated)
+
+curl -L "https://huggingface.co/datasets/Tevatron/msmarco-passage-corpus/resolve/refs%2Fconvert%2Fparquet/default/train/0000.parquet" -o msmarco_raw_0.parquet
+curl -L "https://huggingface.co/datasets/Tevatron/msmarco-passage-corpus/resolve/refs%2Fconvert%2Fparquet/default/train/0001.parquet" -o msmarco_raw_1.parquet
+curl -L "https://huggingface.co/datasets/Tevatron/msmarco-passage-corpus/resolve/refs%2Fconvert%2Fparquet/default/train/0002.parquet" -o msmarco_raw_2.parquet
+
+
 python3 ms_macro.py
 
 # 2. Static ML Case Studies (RAG Hydration, GNN Sampling, E2E Fine-Tuning)
