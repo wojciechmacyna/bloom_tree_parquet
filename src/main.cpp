@@ -719,16 +719,15 @@ static bool createWorkload(
         valuesByGroupCount[static_cast<int>(groups.size())].push_back(value);
     }
 
-    if (valuesByGroupCount.size() != 1) {
-        printError(
-            "Expected exactly one distinct row-group frequency in dataset, found: " +
-            std::to_string(valuesByGroupCount.size()));
-        return false;
+    auto bestIt = valuesByGroupCount.begin();
+    for (auto it = valuesByGroupCount.begin(); it != valuesByGroupCount.end(); ++it) {
+        if (it->second.size() > bestIt->second.size()) {
+            bestIt = it;
+        }
     }
 
-    const auto& entry = *valuesByGroupCount.begin();
-    const int actualGroups = entry.first;
-    auto& pool = valuesByGroupCount[actualGroups];
+    const int actualGroups = bestIt->first;
+    auto& pool = bestIt->second;
 
     if (actualGroups <= 0 || actualGroups > rowGroupCount) {
         printError("Invalid row-group frequency in membership");
