@@ -11,7 +11,7 @@ import torch.nn.functional as F
 
 PARQUET_FILE = "w2_msmarco_dispersed_fpp0p0001.parquet"
 QUERIES_BIN = "queries_present.bin"
-LIB_PATH = "./build/libstreaming_bloom.so"
+LIB_PATH = "./build/libbloom_tree.so"
 BATCH_QUERIES = 32   # 32 zapytania * (1 pos + 3 hard neg) = 128 doc_id na krok
 NEG_PER_QUERY = 3
 EPOCHS = 3

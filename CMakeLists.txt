@@ -56,3 +56,23 @@ target_link_libraries(streaming_bloom PRIVATE
     Parquet::parquet_shared
     Threads::Threads
 )
+
+add_library(bloom_tree SHARED
+    src/bloom_tree_c_api.cpp
+)
+
+target_include_directories(bloom_tree PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/include
+)
+
+target_compile_options(bloom_tree PRIVATE
+    -Wall
+    -Wextra
+    $<$<CONFIG:Release>:-O3 -march=native>
+)
+
+target_link_libraries(bloom_tree PRIVATE
+    Arrow::arrow_shared
+    Parquet::parquet_shared
+    Threads::Threads
+)
