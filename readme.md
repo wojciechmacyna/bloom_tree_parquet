@@ -1,8 +1,8 @@
 # BloomTree in Apache Parquet
 
-**Accelerating Point Lookups, Batched Vector/Feature Hydration, and Streaming ML Pipelines**
+**Zero-Migration Hierarchical Pruning: Accelerating Point Lookups, Batched Vector/Feature Hydration, and Streaming ML Pipelines**
 
-BloomTree is a lightweight, in-memory multiway filter hierarchy built over native Apache Parquet per-Row-Group `BlockSplitBloomFilter` bitsets. By materializing the bitwise `OR` of child filters at each internal node ($BF = 16$), BloomTree prunes entire subtrees in $O(1)$ whenever an internal probe returns `false`, cutting point-lookup and negative-existence latency by up to **134.9×** in selection and **690.5×** end-to-end on clustered data.
+BloomTree is a lightweight, in-memory multiway filter hierarchy built over native Apache Parquet per-Row-Group `BlockSplitBloomFilter` bitsets. By materializing the bitwise `OR` of child filters at each internal node ($BF = 16$), BloomTree prunes entire subtrees in $O(1)$ whenever an internal probe returns `false`—without modifying a single byte of existing Parquet files or deploying external key-value stores (e.g., RocksDB, Redis). It cuts point-lookup and negative-existence latency by up to **134.94×** in selection and **690.5×** end-to-end on clustered data.
 
 For continuous ingestion and dynamic ML workloads, BloomTree integrates into a three-tier **Hot–Warm–Cold** architecture coordinated via lock-free **Copy-on-Write / RCU snapshots** (`StreamingBloomSelector`) and **amortized top-down multi-key batch pruning** (`selectCandidatesBatch`), exposed to Python and PyTorch via a zero-overhead `ctypes` C-API bridge (`libstreaming_bloom.so`).
 
@@ -23,6 +23,7 @@ bloom_tree_parquet/
 │   └── streaming_bloom_c_api.cpp        # extern "C" bridge compiled to libstreaming_bloom.so
 ├── generate_data.py                     # Python synthetic Parquet / workload generator
 ├── ms_macro.py                          # Prepares real MS MARCO Parquet datasets (W1–W4)
+├── benchmark_baselines_ads.py           # VLDB ADS baseline: BloomTree vs. PyArrow Dataset vs. DuckDB
 ├── benchmark_rag_hydration.py           # Case Study 1: Batched RAG Vector Hydration
 ├── benchmark_gnn_sampling.py            # Case Study 2: GNN Subgraph / Neighbor Feature Sampling
 ├── benchmark_finetune_e2e.py            # Case Study 3: End-to-End Fine-Tuning / Experience Replay
@@ -42,13 +43,13 @@ bloom_tree_parquet/
 - **C++20 compiler** (`g++ >= 11` or `clang++ >= 14`)
 - **CMake >= 3.20**
 - **Apache Arrow & Apache Parquet C++ libraries** (`libarrow-dev`, `libparquet-dev`, tested on Arrow/Parquet `26.0.1`)
-- **Python 3.10+** with `pyarrow`, `numpy`, `torch`, `datasets`, and `matplotlib` (for ML benchmarks and chart generation)
+- **Python 3.10+** with `pyarrow`, `numpy`, `torch`, `duckdb`, `datasets`, and `matplotlib` (for baseline comparisons, ML benchmarks, and chart generation)
 
 #### Ubuntu / Debian Installation
 ```bash
 sudo apt update
 sudo apt install -y build-essential cmake libarrow-dev libparquet-dev
-pip install pyarrow numpy torch datasets matplotlib
+pip install pyarrow numpy torch duckdb datasets matplotlib
 ```
 
 ### Build Instructions
@@ -164,6 +165,17 @@ python3 scripts/plot_ml_case_studies.py
 python3 benchmark_streaming_ml.py
 ```
 
+### Experiment 5: Production Parquet Engine Baselines (`PyArrow Dataset` & `DuckDB`)
+Compares `StreamingBloomTreeBatched` against `PyArrow Dataset` pushdown and 4-thread `DuckDB` on MS MARCO Workload W2 (`3,963,538` rows, `3,964` Row Groups, $B=16 \times k=8 = 128$ keys/batch):
+
+```bash
+python3 benchmark_baselines_ads.py --parquet ./w2_msmarco_dispersed_fpp0p0001.parquet --neg-ratio 0.0
+python3 benchmark_baselines_ads.py --parquet ./w2_msmarco_dispersed_fpp0p0001.parquet --neg-ratio 0.8
+python3 benchmark_baselines_ads.py --parquet ./w2_msmarco_dispersed_fpp0p0001.parquet --neg-ratio 1.0
+```
+
+Optional flags: `--batches <N>` (default `100`), `--batch-keys <M>` (default `128`), `--warm-threshold <T>` (default `64`), `--threads <K>` (default `4`), `--s3-rtt-ms <MS>` (simulated object-storage GET RTT per Row Group, default `0.0`).
+
 ---
 
 ## 5. Summary of Key Findings (`BF = 16`)
@@ -179,6 +191,20 @@ python3 benchmark_streaming_ml.py
 | Narrow (`10 RGs` / `0.10%`) | `CLUSTERED` | `0.0001` | 338.23 | **12.43** | **27.22×** | 1,460.98 | **929.06** | **1.57×** |
 | Broad (`500 RGs` / `5.00%`) | `CLUSTERED` | `0.0001` | 242.12 | **31.98** | **7.57×** | 40,007.70 | **39,299.60** | 1.02× |
 
+### Production Engine Baselines (`MS MARCO` W2, `3,964` RGs, $B=16 \times k=8 = 128$ keys/batch, 100 batches)
+
+| Negative Ratio | Engine | Build (ms) | Avg RGs | $p_{50}$ (ms) | $p_{95}$ (ms) | $p_{99}$ (ms) | Throughput (QPS) | Recall |
+| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| **0%** (All Hits) | PyArrow Dataset | 12.46 | 3,964.0 | 1,346.23 | 1,451.94 | 1,506.51 | 11.8 | 100.00% |
+| | DuckDB (4 threads) | 153.08 | 3,964.0 | **173.42** | **202.01** | **256.09** | **91.3** | 100.00% |
+| | **BloomTree (Ours)** | 141.14 | **141.4** | 201.08 | 307.41 | 315.52 | 75.9 | 100.00% |
+| **80%** (Sparse) | PyArrow Dataset | 13.26 | 3,964.0 | 1,419.77 | 1,895.74 | 2,027.60 | 11.0 | 100.00% |
+| | DuckDB (4 threads) | 143.01 | 3,964.0 | 115.03 | 161.26 | 173.03 | 132.6 | 100.00% |
+| | **BloomTree (Ours)** | 125.47 | **41.4** | **63.22** | **76.78** | **117.94** | **248.0** | 100.00% |
+| **100%** (Negative) | PyArrow Dataset | 11.02 | 3,964.0 | 2,016.00 | 2,537.80 | 2,929.99 | 8.2 | 100.00% |
+| | DuckDB (4 threads) | 83.55 | 3,964.0 | 117.70 | 143.50 | 158.71 | 132.5 | 100.00% |
+| | **BloomTree (Ours)** | 102.16 | **16.0** | **26.46** | **38.56** | **41.75** | **591.2** | 100.00% |
+
 ### Streaming ML Pipelines (`MS MARCO` Workload W2, $d=128$, $\text{FPP}=10^{-4}$, $\tau_{\text{warm}}=64$)
 
 | Streaming ML Workload | Recall | $p_{50}$ / $p_{99}$ Latency | Throughput / Time | Speedup vs. Full Scan |
@@ -188,5 +214,5 @@ python3 benchmark_streaming_ml.py
 
 ### Sizing & Engineering Guidelines
 1. **Use `BF = 16` with native recursion:** At 10,000 Row Groups, $BF = 16$ caps tree height at 4 levels with a **1.44×** memory footprint (`58.86 MB` vs. `40.96 MB` native) and `95.39 ms` build time.
-2. **Prevent internal `OR` saturation:** On dispersed data, internal node false-positive probability scales as $P_{\text{FP}}(\text{node}) = 1 - (1 - \text{FPP})^k$. Configure leaf $\text{FPP} \le 0.0001$ so upper internal nodes stay sparse and avoid false-positive Arrow I/O reads.
+2. **Prevent internal `OR` saturation & batch blow-up:** On dispersed data, internal node false-positive probability scales as $P_{\text{FP}}(\text{node}) = 1 - (1 - \text{FPP})^k$. For batched ML queries of size $M$, provision leaf filters via $M \cdot \text{FPP}_{\text{leaf}} \le 0.05$ (e.g., $\text{FPP} \le 10^{-4}$ for $M \le 128$).
 3. **Stream with `Hot–Warm–Cold` + RCU Snapshots:** Scanning a small `Warm` buffer (`< 64` RGs) linearly while rebuilding `Cold` trees asynchronously eliminates stop-the-world stalls (`p99 < 0.38 ms` in C++ selection) and sustains **100.0% recall** during concurrent ML ingestion.
