@@ -45,7 +45,23 @@ bloom_tree_parquet/
 - **Apache Arrow & Apache Parquet C++ libraries** (`libarrow-dev`, `libparquet-dev`, tested on Arrow/Parquet `26.0.1`)
 - **Python 3.10+** with `pyarrow`, `numpy`, `torch`, `duckdb`, `datasets`, and `matplotlib` (for baseline comparisons, ML benchmarks, and chart generation)
 
-#### Ubuntu / Debian Installation
+#### Option A: Conda Environment (Recommended for ABI Consistency)
+When Arrow/Parquet are installed via Conda, use the Conda-provided `gxx_linux-64` toolchain so that C++ headers match the Conda `libstdc++.so.6`. Mixing the system `/usr/bin/g++` with Conda's `libstdc++` can cause ABI mismatches and memory corruption (`SIGSEGV`) at runtime.
+
+```bash
+conda activate bloomtree
+conda install -y gxx_linux-64 cmake ninja
+hash -r
+unset CMAKE_ROOT
+
+rm -rf build
+cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_CXX_COMPILER=$CONDA_PREFIX/bin/x86_64-conda-linux-gnu-g++ \
+  -DCMAKE_C_COMPILER=$CONDA_PREFIX/bin/x86_64-conda-linux-gnu-gcc
+cmake --build build -j$(nproc)
+
+#### Option B:
+
 ```bash
 sudo apt update
 sudo apt install -y build-essential cmake libarrow-dev libparquet-dev
